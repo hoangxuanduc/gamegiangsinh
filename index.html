@@ -1,0 +1,1598 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Main YouTube + Camera PIP (Sound 100% + Christmas Snow)</title>
+
+  <style>
+    :root{
+      --card-bg: rgba(255,255,255,0.04);
+      --card-bd: rgba(255,255,255,0.12);
+      --txt: #e9eef7;
+    }
+    html, body { height:100%; }
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: var(--txt);
+
+      background:
+        linear-gradient(180deg, rgba(6,14,28,0.25) 0%, rgba(11,15,23,0.35) 55%, rgba(9,20,28,0.45) 100%),
+        url("https://upload.wikimedia.org/wikipedia/commons/thumb/5/50/%27The_Angel_Appearing_before_the_Shepherds%27_by_Thomas_Buchanan_Read%2C_Dayton_Art_Institute.JPG/1280px-%27The_Angel_Appearing_before_the_Shepherds%27_by_Thomas_Buchanan_Read%2C_Dayton_Art_Institute.JPG");
+      background-position: center;
+      background-size: cover;
+      background-attachment: fixed;
+      overflow-x:hidden;
+    }
+
+    #snowCanvas{
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .appRoot{ position:relative; z-index:1; }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 20px; }
+
+    .layout { display:grid; grid-template-columns: 320px 1fr; gap:16px; align-items:start; }
+    @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+
+    .sidebar{
+      position: sticky; top: 16px;
+      padding:14px;
+      border-radius:16px;
+      border:1px solid var(--card-bd);
+      background: var(--card-bg);
+      backdrop-filter: blur(6px);
+    }
+    .sidebar h2 { margin:0 0 10px; font-size:16px; }
+    .sidebar .actions { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+    .sidebar .hint { font-size:12px; opacity:0.88; line-height:1.35; margin-bottom:10px; }
+
+    .list { margin:0; padding-left: 18px; display:grid; gap:8px; max-height: 520px; overflow:auto; }
+    .list li {
+      padding:8px 10px;
+      border-radius:12px;
+      border:1px solid rgba(255,255,255,0.10);
+      background:rgba(255,255,255,0.03);
+      line-height:1.35;
+    }
+    .empty {
+      font-size:13px; opacity:0.85;
+      padding:10px; border-radius:12px;
+      border:1px dashed rgba(255,255,255,0.22);
+      background:rgba(255,255,255,0.02);
+    }
+
+    .main { display:grid; gap:16px; }
+
+    .top { display:flex; gap:12px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    .badge { padding:6px 10px; border:1px solid rgba(255,255,255,0.15); border-radius:999px; background:rgba(255,255,255,0.06); font-size:13px; }
+
+    .stage{
+      position:relative;
+      width:100%;
+      aspect-ratio: 16 / 9;
+      background:#000;
+      border-radius:16px;
+      overflow:hidden;
+      border:1px solid rgba(255,255,255,0.12);
+    }
+    #mainVideo{
+      position:absolute; inset:0;
+      width:100%; height:100%;
+    }
+
+    .camWrap{
+      position:absolute;
+      top:12px; right:12px;
+      width:33%;
+      aspect-ratio: 16 / 9;
+      border-radius:12px;
+      overflow:hidden;
+      border:1px solid rgba(255,255,255,0.20);
+      background:#000;
+      box-shadow: 0 16px 50px rgba(0,0,0,0.55);
+      z-index:5;
+    }
+    @media (max-width: 980px){
+      .camWrap{ width:45%; }
+    }
+    .camWrap video, .camWrap canvas {
+      position:absolute; inset:0;
+      width:100%; height:100%;
+      object-fit:cover;
+      transform: scaleX(-1);
+    }
+    .camWrap canvas { pointer-events:none; }
+
+    .panel{
+      display:grid; gap:10px;
+      padding:14px;
+      border-radius:16px;
+      border:1px solid var(--card-bd);
+      background: var(--card-bg);
+      backdrop-filter: blur(6px);
+    }
+    textarea{
+      width:100%; min-height:90px; resize:vertical; border-radius:12px;
+      border:1px solid rgba(255,255,255,0.18);
+      background:#0f172a; color:#e9eef7; padding:10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+    button{
+      cursor:pointer;
+      border-radius:12px;
+      border:1px solid rgba(255,255,255,0.18);
+      background:#1f2937;
+      color:#e9eef7;
+      padding:10px 12px;
+      font-weight:700;
+    }
+    button.primary{ background:#2563eb; border-color:#2563eb; }
+    button:disabled{ opacity:0.5; cursor:not-allowed; }
+
+    .number{ font-size: clamp(40px, 6vw, 72px); font-weight:900; letter-spacing:0.02em; }
+    .hint{ font-size:13px; opacity:0.88; line-height:1.4; }
+    .row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+
+    .modal-backdrop{
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.6);
+      display:none;
+      align-items:center; justify-content:center;
+      padding:18px;
+      z-index:9999;
+      overflow:hidden;
+    }
+    .modal{
+      width: min(560px, 100%);
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(15,23,42,0.96);
+      box-shadow: 0 20px 70px rgba(0,0,0,0.5);
+      padding: 16px;
+      backdrop-filter: blur(8px);
+      position:relative;
+      z-index:1;
+    }
+    .modal h3{ margin: 0 0 10px; font-size: 16px; }
+    .modal .picked{ font-size: 56px; font-weight: 900; letter-spacing: 0.02em; margin: 8px 0 10px; }
+    .modal .meta{ font-size: 13px; opacity: 0.9; }
+    .field{ display:grid; gap:6px; margin-top: 12px; }
+    .field label{ font-size: 13px; opacity: 0.9; }
+    .field input{
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: #0f172a;
+      color: #e9eef7;
+      padding: 10px 12px;
+      font-size: 14px;
+      outline: none;
+    }
+    .modal .actions{ display:flex; gap:10px; justify-content:flex-end; margin-top: 14px; flex-wrap:wrap; }
+    .modal-backdrop.show{ display:flex; }
+
+    /* Celebration */
+    .celebrate-light{
+      position:absolute;
+      inset:-30%;
+      pointer-events:none;
+      opacity:0;
+      z-index:0;
+      background:
+        radial-gradient(circle at 50% 45%,
+          rgba(255,240,200,0.40),
+          rgba(255,240,200,0) 62%
+        ),
+        conic-gradient(from 0deg,
+          rgba(255,215,128,0.00),
+          rgba(255,215,128,0.26),
+          rgba(255,255,255,0.00),
+          rgba(180,220,255,0.22),
+          rgba(255,255,255,0.00),
+          rgba(255,215,128,0.26),
+          rgba(255,215,128,0.00)
+        );
+      mix-blend-mode: screen;
+      filter: blur(1px) saturate(1.5);
+      transform: translateZ(0) scale(1.15);
+    }
+
+    .modal-backdrop.show.celebrate .celebrate-light{
+      opacity:1;
+      animation: celebrateRotate 6.2s linear infinite, celebratePulse 1.35s ease-in-out infinite;
+    }
+
+    @keyframes celebrateRotate{
+      from{ transform: translateZ(0) scale(1.15) rotate(0deg); }
+      to{ transform: translateZ(0) scale(1.15) rotate(360deg); }
+    }
+    @keyframes celebratePulse{
+      0%,100%{ opacity:0.55; }
+      50%{ opacity:1; }
+    }
+
+    .modal-backdrop.show.celebrate .modal{
+      box-shadow:
+        0 20px 70px rgba(0,0,0,0.55),
+        0 0 160px rgba(255,220,160,0.38);
+    }
+    .modal-backdrop.show.celebrate .modal::before{
+      content:"";
+      position:absolute;
+      inset:-26px;
+      border-radius: 26px;
+      background: radial-gradient(circle at 50% 35%,
+        rgba(255,255,255,0.22),
+        rgba(255,255,255,0) 62%
+      );
+      filter: blur(2px);
+      z-index:-1;
+      animation: glowBreath 1.8s ease-in-out infinite;
+    }
+    @keyframes glowBreath{
+      0%,100%{ opacity:0.55; transform: scale(0.98); }
+      50%{ opacity:1; transform: scale(1.03); }
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="snowCanvas"></canvas>
+
+  <!-- Local SFX (same folder) -->
+  <audio id="sfxCheer" preload="auto" src="crowd-cheering-383111.mp3"></audio>
+
+  <div class="appRoot">
+    <div class="wrap">
+      <div class="layout">
+        <aside class="sidebar">
+          <h2>Danh sách mục đồng</h2>
+          <div class="hint">
+            - Mỗi người sẽ nhận được 1 số ngẫu nhiên)<br>
+            - Động tác làm dứt khoát<br>
+            - Bàn tay xin vui lòng mở rộng!
+          </div>
+          <div class="actions">
+            <button id="btnCopyAssignments">Copy</button>
+            <button id="btnClearAssignments">Xóa</button>
+            <button id="btnSaveAssignmentsTxt">Lưu TXT</button>
+          </div>
+
+          <div id="emptyAssignments" class="empty">Chưa có ai được ghi nhận.</div>
+          <ol id="assignmentList" class="list" style="display:none;"></ol>
+        </aside>
+
+        <main class="main">
+          <div class="top">
+            <div>
+              <div style="font-size:20px; font-weight:900;"><b>VinaYoungnak Chrismas 2025</b></div>
+              <div class="hint">Game by Mr. Duc</div>
+            </div>
+            <div class="row">
+              <span class="badge" id="status">Status: idle</span>
+              <span class="badge" id="gesture">Gesture: -</span>
+              <span class="badge" id="roi">ROI: on</span>
+              <span class="badge" id="point">Point: 0/10</span>
+              <span class="badge" id="swipe">Swipe: 0/10</span>
+              <span class="badge" id="wave">Wave: 0/10</span>
+              <span class="badge" id="paw">Paw: 0/10</span>
+              <span class="badge" id="fistpound">Fist: 0/10</span>
+              <span class="badge" id="punch">Punch: 0/10</span>
+              <span class="badge" id="count">Hand recognize: NOT READY</span>
+            </div>
+          </div>
+
+          <div class="stage">
+            <div id="mainVideo"></div>
+
+            <div class="camWrap" title="Camera">
+              <video id="video" playsinline></video>
+              <canvas id="overlay"></canvas>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="row" style="justify-content:space-between;">
+              <div>
+                <div style="font-weight:800;">Danh sách số (ngăn cách bằng dấu phẩy hoặc xuống dòng)</div>
+                <div class="hint">Ví dụ: 101, 205, 999 hoặc mỗi dòng 1 số.</div>
+              </div>
+              <div class="row">
+                <button id="btnUpdate">Cập nhật danh sách</button>
+                <button class="primary" id="btnStart">Bật camera</button>
+              </div>
+            </div>
+
+            <textarea id="numbersInput">1, 2, 3, 5, 8, 13, 21, 34</textarea>
+
+            <div class="row" style="justify-content:space-between; align-items:flex-end;">
+              <div>
+                <div class="hint">Kết quả (gần nhất)</div>
+                <div class="number" id="output">—</div>
+              </div>
+              <div class="hint" style="max-width:520px;">
+                Chúc các bạn một mùa Giáng Sinh 2025 An Lành ! From Z-Light with Love
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="celebrate-light" aria-hidden="true"></div>
+
+      <div class="modal">
+        <h3 id="modalTitle">Bạn là Mục Đồng số</h3>
+        <div class="picked" id="modalPicked">—</div>
+        <div class="meta" id="modalMeta">—</div>
+
+        <div class="field">
+          <label for="modalName">Nhập tên của bạn</label>
+          <input id="modalName" type="text" placeholder="Ví dụ: An, Bình, John..." autocomplete="off" />
+        </div>
+
+        <div class="actions">
+          <button id="btnCloseModal">Đóng</button>
+          <button id="btnSave">Lưu</button>
+          <button class="primary" id="btnSaveAndResume">Lưu & Bật lại camera</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- libs -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+  <script>
+    // ====== CONFIG ======
+    const MAIN_YOUTUBE_URL = "https://youtu.be/aXV9oScC858";
+    const MAIN_PLAYER = { mute: 0, controls: 1, loop: 1, volume: 100 };
+
+    const TARGETS = { POINT: 10, FINGER_SWIPE: 10, WAVE: 10, PAW: 10, FIST_POUND: 10, PUNCH: 10 };
+
+   const CFG = {
+  maxNumHands: 2,
+  modelComplexity: 1,
+  minDetectionConfidence: 0.50,
+  minTrackingConfidence: 0.50,
+
+  captureWidth: 1920,
+  captureHeight: 1080,
+
+  roiEnabled: true,
+  roiZoom: 2.9,
+  roiDefaultCenterY: 0.45,
+  procWidth: 1280,
+  procHeight: 720,
+
+  extRatio: 1.18,
+  stableFrames: 6,
+  triggerCooldownMs: 800,
+
+  // POINT: dễ ăn hơn cho nhanh/chậm
+  pointTarget: TARGETS.POINT,
+  pointStableFrames: 5,
+  pointReleaseFrames: 3,
+  pointCooldownMs: 180,
+  pointExtRatio: 1.08,
+  pointLoose: true,
+
+  // SWIPE: bám nhanh + nhận biên độ nhỏ/chậm
+  swipeTarget: TARGETS.FINGER_SWIPE,
+  swipeEmaAlpha: 0.78,
+  swipeDxNoise: 0.00025,
+  swipeSpeedNoisePerSec: 0.025,
+  swipeMinAmplitude: 0.014,
+  swipeMinIntervalMs: 60,
+  swipeResetAfterMs: 3500,
+
+  // WAVE: tương tự swipe
+  waveTarget: TARGETS.WAVE,
+  waveMaxY: 0.82,
+  waveOpenExtendedMin: 1,
+  waveEmaAlpha: 0.75,
+  waveDxNoise: 0.00030,
+  waveSpeedNoisePerSec: 0.025,
+  waveMinAmplitude: 0.014,
+  waveMinIntervalMs: 60,
+  waveResetAfterMs: 3500,
+
+  // PAW: lên-xuống (biên độ nhỏ vẫn ăn)
+  pawTarget: TARGETS.PAW,
+  pawMaxY: 0.88,
+  pawSecondHandMustBeLowY: 0.72,
+  pawEmaAlpha: 0.75,
+  pawDyNoise: 0.00030,
+  pawSpeedNoisePerSec: 0.025,
+  pawMinAmplitude: 0.012,
+  pawMinIntervalMs: 60,
+  pawResetAfterMs: 3500,
+  pawMaxXDev: 0.14,
+  pawAnchorAlpha: 0.10,
+
+  // FIST POUND: đập nhanh/chậm đều bắt
+  fistTarget: TARGETS.FIST_POUND,
+  fistExtRatio: 1.25,
+  fistExtendedMax: 2,
+  fistEmaAlpha: 0.75,
+  fistDyNoise: 0.00030,
+  fistSpeedNoisePerSec: 0.025,
+  fistMinAmplitude: 0.012,
+  fistMinIntervalMs: 70,
+  fistResetAfterMs: 3500,
+  fistMaxXDev: 0.20,
+  fistAnchorAlpha: 0.12,
+
+  // PUNCH: giảm ngưỡng để nhanh vẫn ăn, tăng timeout để chậm vẫn được
+  pulseZWeight: 0.85,
+  punchTarget: TARGETS.PUNCH,
+  punchResetAfterMs: 3200,
+  punchMinIntervalMs: 100,
+  punchPeakOn: 0.040,
+  punchPeakOff: 0.020,
+  punchDropRatio: 0.60,
+  punchMaxArmedMs: 1100,
+};
+
+    // ====== DOM ======
+    const el = {
+      snow: document.getElementById('snowCanvas'),
+      mainVideo: document.getElementById('mainVideo'),
+
+      video: document.getElementById('video'),
+      canvas: document.getElementById('overlay'),
+
+      status: document.getElementById('status'),
+      gesture: document.getElementById('gesture'),
+      roi: document.getElementById('roi'),
+
+      point: document.getElementById('point'),
+      swipe: document.getElementById('swipe'),
+      wave: document.getElementById('wave'),
+      paw: document.getElementById('paw'),
+      fistpound: document.getElementById('fistpound'),
+      punch: document.getElementById('punch'),
+
+      count: document.getElementById('count'),
+      output: document.getElementById('output'),
+
+      numbersInput: document.getElementById('numbersInput'),
+      btnUpdate: document.getElementById('btnUpdate'),
+      btnStart: document.getElementById('btnStart'),
+
+      assignmentList: document.getElementById('assignmentList'),
+      emptyAssignments: document.getElementById('emptyAssignments'),
+      btnClearAssignments: document.getElementById('btnClearAssignments'),
+      btnCopyAssignments: document.getElementById('btnCopyAssignments'),
+      btnSaveAssignmentsTxt: document.getElementById('btnSaveAssignmentsTxt'),
+
+      modalBackdrop: document.getElementById('modalBackdrop'),
+      modalPicked: document.getElementById('modalPicked'),
+      modalMeta: document.getElementById('modalMeta'),
+      modalName: document.getElementById('modalName'),
+      btnCloseModal: document.getElementById('btnCloseModal'),
+      btnSave: document.getElementById('btnSave'),
+      btnSaveAndResume: document.getElementById('btnSaveAndResume'),
+
+      sfxCheer: document.getElementById('sfxCheer'),
+    };
+    const octx = el.canvas.getContext('2d');
+
+    // ====== Status ======
+    const setStatus = (t) => el.status.textContent = `Status: ${t}`;
+    const setGesture = (t) => el.gesture.textContent = `Gesture: ${t}`;
+    const setROI = () => el.roi.textContent = `ROI: ${CFG.roiEnabled ? `on x${CFG.roiZoom}` : 'off'}`;
+
+    const setPointBadge = (extra='') => el.point.textContent = `Point: ${pointCount}/${CFG.pointTarget}${extra ? ` ${extra}` : ''}`;
+    const setSwipeBadge = (extra='') => el.swipe.textContent = `Swipe: ${swipeCount}/${CFG.swipeTarget}${extra ? ` ${extra}` : ''}`;
+    const setWaveBadge  = (extra='') => el.wave.textContent  = `Wave: ${waveCount}/${CFG.waveTarget}${extra ? ` ${extra}` : ''}`;
+    const setPawBadge   = (extra='') => el.paw.textContent   = `Paw: ${pawCount}/${CFG.pawTarget}${extra ? ` ${extra}` : ''}`;
+    const setFistBadge  = (extra='') => el.fistpound.textContent = `Fist: ${fistCount}/${CFG.fistTarget}${extra ? ` ${extra}` : ''}`;
+    const setPunchBadge = (extra='') => el.punch.textContent = `Punch: ${punchPulse.count}/${CFG.punchTarget}${extra ? ` ${extra}` : ''}`;
+
+    // ====== Hand recognize READY / NOT READY ======
+    let lastResultsAt = 0;
+    let lastHandsCount = 0;
+    const HAND_READY_WINDOW_MS = 1200;
+
+    function updateHandBadge() {
+      const now = Date.now();
+      const alive = (now - lastResultsAt) <= HAND_READY_WINDOW_MS;
+      el.count.textContent = alive
+        ? `Hand recognize: READY (hands: ${lastHandsCount})`
+        : `Hand recognize: NOT READY`;
+    }
+    setInterval(updateHandBadge, 200);
+
+    // ====== Local SFX ======
+    let sfxPrimed = false;
+    function initSfx() {
+      if (!el.sfxCheer) return;
+      el.sfxCheer.preload = 'auto';
+      el.sfxCheer.volume = 1;
+    }
+    function primeSfx() {
+      if (sfxPrimed || !el.sfxCheer) return;
+      sfxPrimed = true;
+      try { el.sfxCheer.pause(); el.sfxCheer.currentTime = 0; el.sfxCheer.muted = true; } catch(_) {}
+      const p = el.sfxCheer.play();
+      if (p && typeof p.then === 'function') {
+        p.then(()=>{ try { el.sfxCheer.pause(); el.sfxCheer.currentTime = 0; el.sfxCheer.muted = false; } catch(_) {} })
+         .catch(()=>{ try { el.sfxCheer.muted = false; } catch(_) {} });
+      } else {
+        try { el.sfxCheer.pause(); el.sfxCheer.currentTime = 0; el.sfxCheer.muted = false; } catch(_) {}
+      }
+    }
+    function playCheer() {
+      if (!el.sfxCheer) return;
+      try { el.sfxCheer.pause(); el.sfxCheer.currentTime = 0; el.sfxCheer.muted = false; el.sfxCheer.volume = 1; } catch(_) {}
+      const p = el.sfxCheer.play();
+      if (p && typeof p.catch === 'function') p.catch(()=>{});
+    }
+    function stopCheer() { if (el.sfxCheer) { try { el.sfxCheer.pause(); } catch(_) {} } }
+
+    function startCelebrateVisual(){
+      const mb = el.modalBackdrop;
+      mb.classList.remove('celebrate');
+      void mb.offsetWidth;
+      mb.classList.add('celebrate');
+    }
+
+    // ====== Snow ======
+    function startSnow(){
+      const c = el.snow;
+      const ctx = c.getContext('2d');
+      let w=0,h=0,dpr=1;
+      let flakes = [];
+      const baseCount = 160;
+
+      function resize(){
+        dpr = Math.max(1, window.devicePixelRatio || 1);
+        w = Math.floor(window.innerWidth);
+        h = Math.floor(window.innerHeight);
+        c.style.width = w + 'px';
+        c.style.height = h + 'px';
+        c.width = Math.floor(w * dpr);
+        c.height = Math.floor(h * dpr);
+        ctx.setTransform(dpr,0,0,dpr,0,0);
+
+        const n = Math.floor(baseCount * Math.min(1.5, (w*h)/(1400*800)));
+        flakes = Array.from({length:n}, () => ({
+          x: Math.random()*w,
+          y: Math.random()*h,
+          r: 0.8 + Math.random()*2.2,
+          vy: 0.35 + Math.random()*1.15,
+          vx: -0.25 + Math.random()*0.5,
+          a: 0.35 + Math.random()*0.55,
+          tw: Math.random()*Math.PI*2,
+          tws: 0.004 + Math.random()*0.01,
+        }));
+      }
+
+      function tick(){
+        ctx.clearRect(0,0,w,h);
+        ctx.fillStyle = 'rgba(255,255,255,0.95)';
+
+        for (const f of flakes){
+          f.tw += f.tws;
+          const drift = Math.sin(f.tw) * 0.35;
+
+          f.y += f.vy;
+          f.x += f.vx + drift;
+
+          if (f.y > h + 10) { f.y = -10; f.x = Math.random()*w; }
+          if (f.x < -10) f.x = w + 10;
+          if (f.x > w + 10) f.x = -10;
+
+          ctx.globalAlpha = f.a;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI*2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        requestAnimationFrame(tick);
+      }
+
+      window.addEventListener('resize', resize, {passive:true});
+      resize();
+      tick();
+    }
+
+    // ====== YouTube API ======
+    let ytPlayer = null;
+    let ytReady = false;
+    let ytPendingPlay = false;
+    let ytPendingPause = false;
+
+    function extractYouTubeId(url) {
+      try {
+        const u = new URL(url);
+        if (u.hostname.includes('youtu.be')) return u.pathname.replace('/', '');
+        if (u.searchParams.get('v')) return u.searchParams.get('v');
+      } catch(_) {}
+      return '';
+    }
+
+    function loadYouTubeApi() {
+      if (window.YT && window.YT.Player) {
+        window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady();
+        return;
+      }
+      if (document.getElementById('yt_iframe_api')) return;
+      const tag = document.createElement('script');
+      tag.id = 'yt_iframe_api';
+      tag.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(tag);
+    }
+
+    window.onYouTubeIframeAPIReady = function () {
+      ytReady = true;
+      initYouTubePlayer();
+    };
+
+    function initYouTubePlayer() {
+      const ytVideoId = extractYouTubeId(MAIN_YOUTUBE_URL);
+      if (!ytVideoId || !ytReady) return;
+
+      ytPlayer = new YT.Player('mainVideo', {
+        host: 'https://www.youtube-nocookie.com',
+        videoId: ytVideoId,
+        playerVars: {
+          autoplay: 0,
+          controls: MAIN_PLAYER.controls ? 1 : 0,
+          mute: 0,
+          loop: MAIN_PLAYER.loop ? 1 : 0,
+          playlist: MAIN_PLAYER.loop ? ytVideoId : '',
+          playsinline: 1,
+          rel: 0,
+          modestbranding: 1,
+          origin: location.origin,
+        },
+        events: {
+          onReady: () => {
+            try {
+              ytPlayer.unMute();
+              ytPlayer.setVolume(MAIN_PLAYER.volume);
+              ytPlayer.pauseVideo();
+            } catch(_) {}
+            if (ytPendingPlay) { ytPendingPlay = false; playMainVideo(); }
+            if (ytPendingPause) { ytPendingPause = false; pauseMainVideo(); }
+          },
+        },
+      });
+    }
+
+    function playMainVideo() {
+      if (ytPlayer && typeof ytPlayer.playVideo === 'function') {
+        try {
+          ytPlayer.unMute();
+          ytPlayer.setVolume(MAIN_PLAYER.volume);
+          ytPlayer.playVideo();
+        } catch(_) {}
+      } else ytPendingPlay = true;
+      ytPendingPause = false;
+    }
+
+    function pauseMainVideo() {
+      if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
+        try { ytPlayer.pauseVideo(); } catch(_) {}
+      } else ytPendingPause = true;
+      ytPendingPlay = false;
+    }
+
+    // ====== ROI Processor ======
+    const PROC = {
+      canvas: document.createElement('canvas'),
+      ctx: null,
+      roi: { sx:0, sy:0, sw:0, sh:0, Wv:0, Hv:0 },
+      lastCenter: null,
+    };
+    PROC.canvas.width = CFG.procWidth;
+    PROC.canvas.height = CFG.procHeight;
+    PROC.ctx = PROC.canvas.getContext('2d');
+
+    const clamp = (v,a,b) => Math.min(b, Math.max(a,v));
+
+    function computeRoi(Wv, Hv) {
+      const zoom = Math.max(1, CFG.roiZoom || 1);
+      const aspect = CFG.procWidth / CFG.procHeight;
+
+      let roiW = Wv / zoom;
+      let roiH = roiW / aspect;
+      if (roiH > Hv / zoom) {
+        roiH = Hv / zoom;
+        roiW = roiH * aspect;
+      }
+
+      const c = PROC.lastCenter || { x: 0.5, y: (CFG.roiDefaultCenterY ?? 0.45) };
+      const cx = c.x * Wv;
+      const cy = c.y * Hv;
+
+      const sx = clamp(cx - roiW/2, 0, Wv - roiW);
+      const sy = clamp(cy - roiH/2, 0, Hv - roiH);
+
+      PROC.roi = { sx, sy, sw: roiW, sh: roiH, Wv, Hv };
+    }
+
+    function drawRoiToProc() {
+      const Wv = el.video.videoWidth;
+      const Hv = el.video.videoHeight;
+      if (!Wv || !Hv) return;
+
+      computeRoi(Wv, Hv);
+      const r = PROC.roi;
+
+      PROC.ctx.clearRect(0, 0, CFG.procWidth, CFG.procHeight);
+      PROC.ctx.drawImage(el.video, r.sx, r.sy, r.sw, r.sh, 0, 0, CFG.procWidth, CFG.procHeight);
+    }
+
+    function mapLandmarksToFull(handLandmarks) {
+      const r = PROC.roi;
+      if (!r.Wv || !r.Hv) return handLandmarks;
+
+      return handLandmarks.map(pt => ({
+        x: (r.sx + pt.x * r.sw) / r.Wv,
+        y: (r.sy + pt.y * r.sh) / r.Hv,
+        z: pt.z,
+      }));
+    }
+
+    function drawRoiRectOnOverlay() {
+      if (!CFG.roiEnabled) return;
+      const r = PROC.roi;
+      if (!r.Wv || !r.Hv) return;
+
+      const W = el.canvas.width;
+      const H = el.canvas.height;
+      if (!W || !H) return;
+
+      const x = (r.sx / r.Wv) * W;
+      const y = (r.sy / r.Hv) * H;
+      const w = (r.sw / r.Wv) * W;
+      const h = (r.sh / r.Hv) * H;
+
+      octx.save();
+      octx.strokeStyle = 'rgba(255,255,255,0.65)';
+      octx.lineWidth = 2;
+      octx.strokeRect(x, y, w, h);
+      octx.restore();
+    }
+
+    // ====== Utilities ======
+    function escapeHtml(s) {
+      return String(s)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    function renderAssignments() {
+      if (!assignments.length) {
+        el.assignmentList.style.display = 'none';
+        el.emptyAssignments.style.display = 'block';
+        el.assignmentList.innerHTML = '';
+        return;
+      }
+      el.emptyAssignments.style.display = 'none';
+      el.assignmentList.style.display = 'grid';
+      el.assignmentList.innerHTML = assignments.map(t => `<li>${escapeHtml(t)}</li>`).join('');
+    }
+
+    // ====== Export TXT: tên + số (giữ nguyên logic game, chỉ thêm chức năng lưu) ======
+    function buildAssignmentsTxt() {
+      if (!assignments.length) return '';
+
+      // Xuất theo thứ tự cũ -> mới (giống nút Copy đang dùng)
+      const ordered = assignments.slice().reverse();
+
+      // TSV để mở/dán vào Excel/Google Sheets dễ hơn (txt vẫn là txt)
+      const lines = ['Ten\tSo'];
+
+      for (const rawLine of ordered) {
+        const line = String(rawLine || '').trim();
+
+        // Parse format bạn đang lưu: "NAME là mục đồng số NUMBER"
+        const m = line.match(/^\s*(.+?)\s+là\s+mục\s+đồng\s+số\s+(.+?)\s*$/i);
+        if (m) {
+          const name = m[1].trim();
+          const num = m[2].trim();
+          lines.push(`${name}\t${num}`);
+        } else {
+          // Nếu format khác, giữ nguyên dòng
+          lines.push(line);
+        }
+      }
+
+      return lines.join('\n');
+    }
+
+    function downloadTextFile(filename, text) {
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      URL.revokeObjectURL(url);
+    }
+
+    function exportAssignmentsToTxt() {
+      const txt = buildAssignmentsTxt();
+      if (!txt) {
+        alert('Chưa có dữ liệu để lưu.');
+        return;
+      }
+
+      const stamp = new Date()
+        .toISOString()
+        .slice(0, 19)            // YYYY-MM-DDTHH:mm:ss
+        .replace('T', '_')
+        .replaceAll(':', '-');   // file name friendly
+
+      downloadTextFile(`muc-dong_${stamp}.txt`, txt);
+      setStatus('saved txt');
+    }
+
+    // ====== IMPORTANT FIX: palmCenter exists (prevents your console error) ======
+    function palmCenter(lm) {
+      const idx = [0, 5, 9, 13, 17];
+      let x = 0, y = 0;
+      for (const i of idx) { x += lm[i].x; y += lm[i].y; }
+      return { x: x / idx.length, y: y / idx.length };
+    }
+
+    function wristPoint(lm) {
+      const w = lm[0];
+      return { x: w.x, y: w.y, z: w.z || 0 };
+    }
+
+    function indexTip(lm) {
+      const t = lm[8];
+      return { x: t.x, y: t.y };
+    }
+
+    function orderTwoHandsByX(lms) {
+      if (lms.length < 2) return lms;
+      const c0 = palmCenter(lms[0]);
+      const c1 = palmCenter(lms[1]);
+      return (c0.x <= c1.x) ? [lms[0], lms[1]] : [lms[1], lms[0]];
+    }
+
+    function dist3(a, b) {
+      const dx = (a.x - b.x);
+      const dy = (a.y - b.y);
+      const dz = ((a.z || 0) - (b.z || 0));
+      return Math.sqrt(dx*dx + dy*dy + dz*dz);
+    }
+
+    function isFingerExtendedRatio(lm, tipIdx, mcpIdx, ratio, wristIdx = 0) {
+      const tip = lm[tipIdx], mcp = lm[mcpIdx], wrist = lm[wristIdx];
+      return dist3(tip, wrist) > dist3(mcp, wrist) * ratio;
+    }
+
+    function countExtendedFingers4(lm, ratio) {
+      return (isFingerExtendedRatio(lm, 8, 5, ratio)  ? 1 : 0)
+           + (isFingerExtendedRatio(lm, 12, 9, ratio) ? 1 : 0)
+           + (isFingerExtendedRatio(lm, 16, 13, ratio)? 1 : 0)
+           + (isFingerExtendedRatio(lm, 20, 17, ratio)? 1 : 0);
+    }
+
+    function classifyGesture(lm) {
+      const extended = countExtendedFingers4(lm, CFG.extRatio);
+      if (extended >= 4) return 'OPEN';
+      if (extended <= 1) return 'FIST';
+      return 'OTHER';
+    }
+
+    function isOpenLikeForWave(lm) {
+      const extended = countExtendedFingers4(lm, CFG.extRatio);
+      return extended >= CFG.waveOpenExtendedMin;
+    }
+
+    function isPointing(lm) {
+      const r = CFG.pointExtRatio;
+      const idx = isFingerExtendedRatio(lm, 8, 5, r);
+      const mid = isFingerExtendedRatio(lm, 12, 9, r);
+      const ring = isFingerExtendedRatio(lm, 16, 13, r);
+      const pink = isFingerExtendedRatio(lm, 20, 17, r);
+
+      if (!idx) return false;
+      if (ring || pink) return false;
+      if (!mid) return true;
+      return !!CFG.pointLoose;
+    }
+
+    function isFistLike(lm) {
+      const extended = countExtendedFingers4(lm, CFG.fistExtRatio);
+      return extended <= CFG.fistExtendedMax;
+    }
+
+    // ====== App vars ======
+    let numbers = [];
+    let assignments = [];
+    let currentPicked = null;
+
+    let camera = null;
+    let hands = null;
+    let isPaused = false;
+
+    let lastRaw = 'NONE';
+    let rawStreak = 0;
+    let stableGesture = 'NONE';
+    let lastTriggerAt = 0;
+
+    let pointCount = 0, pointStableStreak = 0, pointReleaseStreak = 0, pointArmed = true, pointLastCountAt = 0;
+
+    let swipeCount = 0, swipeSel = null, swipeX = null, swipePrevX = null, swipePrevT = 0, swipeDir = 0, swipeLastTurnX = null, swipeLastAt = 0, swipeLastSeenAt = 0;
+    let waveCount = 0, waveSel = null, waveX = null, wavePrevX = null, wavePrevT = 0, waveDir = 0, waveLastTurnX = null, waveLastAt = 0, waveLastSeenAt = 0;
+    let pawCount = 0, pawSel = null, pawAnchorX = null, pawY = null, pawPrevY = null, pawPrevT = 0, pawDir = 0, pawLastTurnY = null, pawLastAt = 0, pawLastSeenAt = 0;
+    let fistCount = 0, fistAnchorX = null, fistY = null, fistPrevY = null, fistPrevT = 0, fistDir = 0, fistLastTurnY = null, fistLastAt = 0, fistLastSeenAt = 0;
+
+    const punchPulse = { count:0, p1:null, p2:null, t:0, ema:0, armed:false, peak:0, armedAt:0, lastCountAt:0, lastSeenAt:0 };
+
+    // ====== Helpers: counts badges ======
+    function refreshBadgesInit(){
+      setROI();
+      setPointBadge();
+      setSwipeBadge();
+      setWaveBadge();
+      setPawBadge();
+      setFistBadge();
+      setPunchBadge();
+      setStatus('idle');
+    }
+
+    function parseNumbers(text) {
+      return text.split(/[\n,]+/g).map(s => s.trim()).filter(Boolean);
+    }
+
+    function updateListFromUI() {
+      numbers = parseNumbers(el.numbersInput.value);
+      el.numbersInput.value = numbers.join('\n');
+      setStatus(numbers.length ? 'list updated' : 'list empty');
+    }
+
+    // ====== Modal ======
+    function openModal(pickedText, metaText, { enableInput }) {
+      pauseMainVideo();
+      startCelebrateVisual();
+      playCheer();
+
+      el.modalPicked.textContent = pickedText;
+      el.modalMeta.textContent = metaText;
+
+      el.modalName.value = '';
+      el.modalName.disabled = !enableInput;
+      el.btnSave.disabled = !enableInput;
+      el.btnSaveAndResume.disabled = !enableInput;
+
+      el.modalBackdrop.classList.add('show');
+      if (enableInput) setTimeout(() => el.modalName.focus(), 0);
+    }
+
+    function closeModal() {
+      el.modalBackdrop.classList.remove('show');
+      el.modalBackdrop.classList.remove('celebrate');
+      stopCheer();
+    }
+
+    function saveCurrentName({ resumeAfter }) {
+      const name = (el.modalName.value || '').trim();
+      if (!currentPicked) return;
+
+      if (!name) {
+        alert('Vui lòng nhập tên.');
+        el.modalName.focus();
+        return;
+      }
+
+      const line = `${name} là mục đồng số ${currentPicked}`;
+      assignments.unshift(line);
+      renderAssignments();
+
+      currentPicked = null;
+      closeModal();
+
+      if (resumeAfter) {
+        playMainVideo();
+        startCamera().catch(() => setStatus('camera error (permission/https/localhost)'));
+      }
+    }
+
+    // ====== Pick + stop ======
+    function pickRandom(arr) {
+      if (!arr.length) return null;
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function triggerPickAndStop(reason) {
+      if (isPaused) return;
+      if (el.modalBackdrop.classList.contains('show')) return;
+      if (currentPicked !== null) return;
+
+      const val = pickRandom(numbers);
+      if (val == null) {
+        currentPicked = null;
+        el.output.textContent = '—';
+        openModal('HẾT SỐ', 'Danh sách đã dùng hết. Hãy cập nhật danh sách mới.', { enableInput: false });
+        stopCamera();
+        return;
+      }
+
+      currentPicked = String(val);
+      numbers = numbers.filter(x => x !== currentPicked);
+      el.numbersInput.value = numbers.join('\n');
+
+      el.output.textContent = currentPicked;
+      setStatus(`picked ${currentPicked} (stopped)`);
+
+      openModal(
+        currentPicked,
+        `${reason} | Còn lại: ${numbers.length} số. Nhập tên để ghi vào danh sách.`,
+        { enableInput: true }
+      );
+
+      stopCamera();
+    }
+
+    // ====== Reset helpers ======
+    function resetGestureState() { lastRaw='NONE'; rawStreak=0; stableGesture='NONE'; lastTriggerAt=0; }
+    function resetPointState(){ pointCount=0; pointStableStreak=0; pointReleaseStreak=0; pointArmed=true; pointLastCountAt=0; setPointBadge(); }
+    function resetSwipeState(){ swipeCount=0; swipeSel=null; swipeX=null; swipePrevX=null; swipePrevT=0; swipeDir=0; swipeLastTurnX=null; swipeLastAt=0; swipeLastSeenAt=0; setSwipeBadge(); }
+    function resetWaveState(){ waveCount=0; waveSel=null; waveX=null; wavePrevX=null; wavePrevT=0; waveDir=0; waveLastTurnX=null; waveLastAt=0; waveLastSeenAt=0; setWaveBadge(); }
+    function resetPawState(){ pawCount=0; pawSel=null; pawAnchorX=null; pawY=null; pawPrevY=null; pawPrevT=0; pawDir=0; pawLastTurnY=null; pawLastAt=0; pawLastSeenAt=0; setPawBadge(); }
+    function resetFistState(){ fistCount=0; fistAnchorX=null; fistY=null; fistPrevY=null; fistPrevT=0; fistDir=0; fistLastTurnY=null; fistLastAt=0; fistLastSeenAt=0; setFistBadge(); }
+    function resetPunchState(){ punchPulse.count=0; punchPulse.p1=null; punchPulse.p2=null; punchPulse.t=0; punchPulse.ema=0; punchPulse.armed=false; punchPulse.peak=0; punchPulse.armedAt=0; punchPulse.lastCountAt=0; punchPulse.lastSeenAt=0; setPunchBadge(); }
+
+    // ====== Camera start/stop ======
+    async function stopCamera() {
+      isPaused = true;
+
+      try { if (camera && typeof camera.stop === 'function') await camera.stop(); } catch (_) {}
+      const stream = el.video.srcObject;
+      if (stream && stream.getTracks) stream.getTracks().forEach(t => t.stop());
+      el.video.srcObject = null;
+
+      camera = null;
+      el.btnStart.disabled = false;
+      el.btnStart.textContent = 'Bật lại camera';
+      setStatus('paused (stopped)');
+
+      resetGestureState();
+      resetPointState();
+      resetSwipeState();
+      resetWaveState();
+      resetPawState();
+      resetFistState();
+      resetPunchState();
+    }
+
+    function ensureHands() {
+      if (hands) return;
+      hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+      hands.setOptions({
+        maxNumHands: CFG.maxNumHands,
+        modelComplexity: CFG.modelComplexity,
+        minDetectionConfidence: CFG.minDetectionConfidence,
+        minTrackingConfidence: CFG.minTrackingConfidence,
+      });
+      hands.onResults(onResults);
+    }
+
+    async function startCamera() {
+      if (camera) return;
+
+      isPaused = false;
+      el.btnStart.disabled = true;
+
+      resetGestureState();
+      resetPointState();
+      resetSwipeState();
+      resetWaveState();
+      resetPawState();
+      resetFistState();
+      resetPunchState();
+
+      ensureHands();
+      setROI();
+      setStatus('starting camera...');
+
+      camera = new Camera(el.video, {
+        onFrame: async () => {
+          if (isPaused) return;
+          if (CFG.roiEnabled) {
+            drawRoiToProc();
+            await hands.send({ image: PROC.canvas });
+          } else {
+            await hands.send({ image: el.video });
+          }
+        },
+        width: CFG.captureWidth,
+        height: CFG.captureHeight,
+      });
+
+      await camera.start();
+      setStatus('running');
+    }
+
+    // ====== Gestures (giữ nguyên) ======
+    function updateStableSingle(raw) {
+      if (raw !== 'OPEN' && raw !== 'FIST') { rawStreak = 0; lastRaw = raw; return; }
+      if (raw === lastRaw) rawStreak += 1;
+      else { lastRaw = raw; rawStreak = 1; }
+
+      const now = Date.now();
+      if (now - lastTriggerAt < CFG.triggerCooldownMs) return;
+
+      if (rawStreak >= CFG.stableFrames && raw !== stableGesture) {
+        const prev = stableGesture;
+        stableGesture = raw;
+        if (prev === 'OPEN' && stableGesture === 'FIST') {
+          lastTriggerAt = now;
+          triggerPickAndStop('Trigger: OPEN → FIST (1 tay)');
+        }
+      }
+    }
+
+    function updatePoint(lms, fingerSwipeActive) {
+      if (fingerSwipeActive) { pointStableStreak = 0; pointReleaseStreak = 0; setPointBadge('(swipe)'); return; }
+
+      const now = Date.now();
+      const anyPoint = lms.some(isPointing);
+
+      if (anyPoint) { pointStableStreak += 1; pointReleaseStreak = 0; }
+      else {
+        pointReleaseStreak += 1; pointStableStreak = 0;
+        if (pointReleaseStreak >= CFG.pointReleaseFrames) pointArmed = true;
+      }
+
+      if (!anyPoint) { setPointBadge(); return; }
+
+      if (pointArmed && pointStableStreak >= CFG.pointStableFrames && (now - pointLastCountAt) >= CFG.pointCooldownMs) {
+        pointCount += 1; pointLastCountAt = now; pointArmed = false;
+        setPointBadge('(hit)');
+        if (pointCount >= CFG.pointTarget) triggerPickAndStop(`Bạn đã làm rất tốt, xin mời người tiếp theo!`);
+        return;
+      }
+
+      setPointBadge(`(${pointStableStreak})`);
+    }
+
+    function handleSwipeLost(now) {
+      if (!swipeLastSeenAt) return;
+      if ((now - swipeLastSeenAt) > CFG.swipeResetAfterMs) { resetSwipeState(); return; }
+      swipeSel = null; swipeX = null; swipePrevX = null; swipePrevT = 0; swipeDir = 0; swipeLastTurnX = null;
+      setSwipeBadge('(hold)');
+    }
+
+    function updateSwipeFromTipX(now, xRaw) {
+      swipeLastSeenAt = now;
+      swipeX = (swipeX == null) ? xRaw : (swipeX * (1 - CFG.swipeEmaAlpha) + xRaw * CFG.swipeEmaAlpha);
+
+      if (swipePrevX == null) { swipePrevX = swipeX; swipePrevT = now; swipeLastTurnX = swipeX; setSwipeBadge(); return false; }
+
+      const dt = Math.max(1, now - swipePrevT);
+      const dx = swipeX - swipePrevX;
+      const speedPerSec = (dx / dt) * 1000;
+
+      const active = (Math.abs(dx) >= CFG.swipeDxNoise) || (Math.abs(speedPerSec) >= CFG.swipeSpeedNoisePerSec);
+      let dirCandidate = 0;
+      if (active) dirCandidate = dx > 0 ? 1 : -1;
+
+      if (swipeDir === 0 && dirCandidate !== 0) { swipeDir = dirCandidate; swipeLastTurnX = swipePrevX; }
+      else if (swipeDir !== 0 && dirCandidate !== 0 && dirCandidate !== swipeDir) {
+        const amp = Math.abs(swipePrevX - (swipeLastTurnX ?? swipePrevX));
+        const okAmp = amp >= CFG.swipeMinAmplitude;
+        const okTime = (now - swipeLastAt) >= CFG.swipeMinIntervalMs;
+
+        if (okAmp && okTime) {
+          swipeCount += 1; swipeLastAt = now; swipeLastTurnX = swipePrevX; swipeDir = dirCandidate;
+          setSwipeBadge(`(amp=${amp.toFixed(3)})`);
+          if (swipeCount >= CFG.swipeTarget) triggerPickAndStop(`Bạn đã làm rất tốt, xin mời người tiếp theo!`);
+        }
+      }
+
+      swipePrevX = swipeX; swipePrevT = now;
+      if (!active) setSwipeBadge('(idle)'); else setSwipeBadge();
+      return active;
+    }
+
+    function updateFingerSwipe(lms) {
+      const now = Date.now();
+      const candidates = [];
+      for (const lm of lms) { if (isPointing(lm)) candidates.push({ tip: indexTip(lm) }); }
+      if (!candidates.length) { handleSwipeLost(now); return { active:false }; }
+
+      let chosen = null;
+      if (swipeSel) {
+        let best = null, bestD = Infinity;
+        for (const c of candidates) {
+          const dd = (c.tip.x - swipeSel.x) ** 2 + (c.tip.y - swipeSel.y) ** 2;
+          if (dd < bestD) { bestD = dd; best = c; }
+        }
+        chosen = best;
+      } else chosen = candidates.reduce((a,b) => (a.tip.y <= b.tip.y ? a : b));
+
+      swipeSel = chosen.tip;
+      return { active: updateSwipeFromTipX(now, chosen.tip.x) };
+    }
+
+    function handleWaveLost(now) {
+      if (!waveLastSeenAt) return;
+      if ((now - waveLastSeenAt) > CFG.waveResetAfterMs) { resetWaveState(); return; }
+      waveSel = null; waveX = null; wavePrevX = null; wavePrevT = 0; waveDir = 0; waveLastTurnX = null;
+      setWaveBadge('(hold)');
+    }
+
+    function updateWaveFromX(now, xRaw) {
+      waveLastSeenAt = now;
+      waveX = (waveX == null) ? xRaw : (waveX * (1 - CFG.waveEmaAlpha) + xRaw * CFG.waveEmaAlpha);
+
+      if (wavePrevX == null) { wavePrevX = waveX; wavePrevT = now; waveLastTurnX = waveX; setWaveBadge(); return; }
+
+      const dt = Math.max(1, now - wavePrevT);
+      const dx = waveX - wavePrevX;
+      const speedPerSec = (dx / dt) * 1000;
+
+      let dirCandidate = 0;
+      if (Math.abs(dx) >= CFG.waveDxNoise || Math.abs(speedPerSec) >= CFG.waveSpeedNoisePerSec) dirCandidate = dx > 0 ? 1 : -1;
+
+      if (waveDir === 0 && dirCandidate !== 0) { waveDir = dirCandidate; waveLastTurnX = wavePrevX; }
+      else if (waveDir !== 0 && dirCandidate !== 0 && dirCandidate !== waveDir) {
+        const amp = Math.abs(wavePrevX - (waveLastTurnX ?? wavePrevX));
+        const okAmp = amp >= CFG.waveMinAmplitude;
+        const okTime = (now - waveLastAt) >= CFG.waveMinIntervalMs;
+
+        if (okAmp && okTime) {
+          waveCount += 1; waveLastAt = now; waveLastTurnX = wavePrevX; waveDir = dirCandidate;
+          setWaveBadge(`(amp=${amp.toFixed(3)})`);
+          if (waveCount >= CFG.waveTarget) triggerPickAndStop(`Bạn đã làm rất tốt, xin mời người tiếp theo!`);
+        }
+      }
+
+      wavePrevX = waveX; wavePrevT = now; setWaveBadge();
+    }
+
+    function updateWave(lms) {
+      const now = Date.now();
+      const candidates = [];
+      for (const lm of lms) {
+        const c = palmCenter(lm);
+        const open = isOpenLikeForWave(lm);
+        const above = c.y < CFG.waveMaxY;
+        if (open && above) candidates.push({ c });
+      }
+      if (!candidates.length) { handleWaveLost(now); return; }
+
+      let chosen = null;
+      if (waveSel) {
+        let best = null, bestD = Infinity;
+        for (const cand of candidates) {
+          const dd = (cand.c.x - waveSel.x) ** 2 + (cand.c.y - waveSel.y) ** 2;
+          if (dd < bestD) { bestD = dd; best = cand; }
+        }
+        chosen = best;
+      } else chosen = candidates.reduce((a,b) => (a.c.y <= b.c.y ? a : b));
+
+      waveSel = chosen.c;
+      updateWaveFromX(now, chosen.c.x);
+    }
+
+    function pawHandleLost(now) {
+      if (!pawLastSeenAt) return;
+      if ((now - pawLastSeenAt) > CFG.pawResetAfterMs) { resetPawState(); return; }
+      pawSel = null; pawY = null; pawPrevY = null; pawPrevT = 0; pawDir = 0; pawLastTurnY = null;
+      setPawBadge('(hold)');
+    }
+
+    function pawUpdateFromCenter(now, c) {
+      pawLastSeenAt = now;
+      pawAnchorX = (pawAnchorX == null) ? c.x : (pawAnchorX * (1 - CFG.pawAnchorAlpha) + c.x * CFG.pawAnchorAlpha);
+
+      if (Math.abs(c.x - pawAnchorX) > CFG.pawMaxXDev) { setPawBadge('(skip:x)'); return; }
+
+      pawY = (pawY == null) ? c.y : (pawY * (1 - CFG.pawEmaAlpha) + c.y * CFG.pawEmaAlpha);
+      if (pawPrevY == null) { pawPrevY = pawY; pawPrevT = now; pawLastTurnY = pawY; setPawBadge(); return; }
+
+      const dt = Math.max(1, now - pawPrevT);
+      const dy = pawY - pawPrevY;
+      const speedPerSec = (dy / dt) * 1000;
+
+      let dirCandidate = 0;
+      if (Math.abs(dy) >= CFG.pawDyNoise || Math.abs(speedPerSec) >= CFG.pawSpeedNoisePerSec) dirCandidate = dy > 0 ? 1 : -1;
+
+      if (pawDir === 0 && dirCandidate !== 0) { pawDir = dirCandidate; pawLastTurnY = pawPrevY; }
+      else if (pawDir !== 0 && dirCandidate !== 0 && dirCandidate !== pawDir) {
+        const amp = Math.abs(pawPrevY - (pawLastTurnY ?? pawPrevY));
+        const okAmp = amp >= CFG.pawMinAmplitude;
+        const okTime = (now - pawLastAt) >= CFG.pawMinIntervalMs;
+
+        if (okAmp && okTime) {
+          pawCount += 1; pawLastAt = now; pawLastTurnY = pawPrevY; pawDir = dirCandidate;
+          setPawBadge(`(amp=${amp.toFixed(3)})`);
+          if (pawCount >= CFG.pawTarget) triggerPickAndStop(`Bạn đã làm rất tốt, xin mời người tiếp theo!`);
+        }
+      }
+
+      pawPrevY = pawY; pawPrevT = now; setPawBadge();
+    }
+
+    function updatePaw(lms) {
+      const now = Date.now();
+      const centers = lms.map(palmCenter);
+
+      if (centers.length >= 2) {
+        const candidates = centers.filter(c => c.y < CFG.pawMaxY);
+        if (!candidates.length) { pawHandleLost(now); return; }
+        const lowEnough = centers.some(c => c.y > CFG.pawSecondHandMustBeLowY);
+        if (!lowEnough) { pawHandleLost(now); setPawBadge('(skip:2hands)'); return; }
+      }
+
+      const candidates = centers.filter(c => c.y < CFG.pawMaxY);
+      if (!candidates.length) { pawHandleLost(now); return; }
+
+      let chosen = null;
+      if (pawSel) {
+        let best = null, bestD = Infinity;
+        for (const c of candidates) {
+          const dd = (c.x - pawSel.x) ** 2 + (c.y - pawSel.y) ** 2;
+          if (dd < bestD) { bestD = dd; best = c; }
+        }
+        chosen = best;
+      } else chosen = candidates.reduce((a,b) => (a.y <= b.y ? a : b));
+
+      pawSel = chosen;
+      pawUpdateFromCenter(now, chosen);
+    }
+
+    function fistHandleLost(now) {
+      if (!fistLastSeenAt) return;
+      if ((now - fistLastSeenAt) > CFG.fistResetAfterMs) { resetFistState(); return; }
+      setFistBadge('(hold)');
+    }
+
+    function fistUpdateFromCenter(now, c) {
+      fistLastSeenAt = now;
+      fistAnchorX = (fistAnchorX == null) ? c.x : (fistAnchorX * (1 - CFG.fistAnchorAlpha) + c.x * CFG.fistAnchorAlpha);
+
+      if (Math.abs(c.x - fistAnchorX) > CFG.fistMaxXDev) { setFistBadge('(skip:x)'); return { engaged:true }; }
+
+      fistY = (fistY == null) ? c.y : (fistY * (1 - CFG.fistEmaAlpha) + c.y * CFG.fistEmaAlpha);
+      if (fistPrevY == null) { fistPrevY = fistY; fistPrevT = now; fistLastTurnY = fistY; setFistBadge(); return { engaged:true }; }
+
+      const dt = Math.max(1, now - fistPrevT);
+      const dy = fistY - fistPrevY;
+      const speedPerSec = (dy / dt) * 1000;
+
+      const active = (Math.abs(dy) >= CFG.fistDyNoise) || (Math.abs(speedPerSec) >= CFG.fistSpeedNoisePerSec);
+      let dirCandidate = 0;
+      if (active) dirCandidate = dy > 0 ? 1 : -1;
+
+      if (fistDir === 0 && dirCandidate !== 0) { fistDir = dirCandidate; fistLastTurnY = fistPrevY; }
+      else if (fistDir !== 0 && dirCandidate !== 0 && dirCandidate !== fistDir) {
+        const amp = Math.abs(fistPrevY - (fistLastTurnY ?? fistPrevY));
+        const okAmp = amp >= CFG.fistMinAmplitude;
+        const okTime = (now - fistLastAt) >= CFG.fistMinIntervalMs;
+        const isHit = (fistDir === 1 && dirCandidate === -1);
+
+        if (isHit && okAmp && okTime) {
+          fistCount += 1; fistLastAt = now; fistLastTurnY = fistPrevY; fistDir = dirCandidate;
+          setFistBadge(`(hit amp=${amp.toFixed(3)})`);
+          if (fistCount >= CFG.fistTarget) triggerPickAndStop(`Bạn đã làm rất tốt, xin mời người tiếp theo !`);
+          return { engaged:true };
+        }
+      }
+
+      fistPrevY = fistY; fistPrevT = now; setFistBadge();
+      return { engaged:true };
+    }
+
+    function updateFistPound(lms) {
+      const now = Date.now();
+      if (lms.length !== 1) { fistHandleLost(now); return { engaged:false }; }
+      const lm = lms[0];
+      if (!isFistLike(lm)) { fistHandleLost(now); return { engaged:false }; }
+      const c = palmCenter(lm);
+      return fistUpdateFromCenter(now, c);
+    }
+
+    function punchHandleLost(now) {
+      if (!punchPulse.lastSeenAt) return;
+      if ((now - punchPulse.lastSeenAt) > CFG.punchResetAfterMs) { resetPunchState(); return; }
+      setPunchBadge('(hold)');
+    }
+
+    function punchUpdate(now, pt1, pt2) {
+      punchPulse.lastSeenAt = now;
+
+      if (!punchPulse.p1 || !punchPulse.p2) { punchPulse.p1 = pt1; punchPulse.p2 = pt2; punchPulse.t = now; return; }
+
+      const dt = Math.max(1, now - punchPulse.t);
+      const d1 = Math.hypot(pt1.x - punchPulse.p1.x, pt1.y - punchPulse.p1.y) + CFG.pulseZWeight * Math.abs((pt1.z||0) - (punchPulse.p1.z||0));
+      const d2 = Math.hypot(pt2.x - punchPulse.p2.x, pt2.y - punchPulse.p2.y) + CFG.pulseZWeight * Math.abs((pt2.z||0) - (punchPulse.p2.z||0));
+      const s = ((d1 + d2) / 2) / dt * 1000;
+
+      punchPulse.p1 = pt1; punchPulse.p2 = pt2; punchPulse.t = now;
+      punchPulse.ema = punchPulse.ema * 0.55 + s * 0.45;
+
+      if (!punchPulse.armed) {
+        if (punchPulse.ema >= CFG.punchPeakOn && (now - punchPulse.lastCountAt) >= CFG.punchMinIntervalMs) {
+          punchPulse.armed = true; punchPulse.peak = punchPulse.ema; punchPulse.armedAt = now;
+        }
+        return;
+      }
+
+      punchPulse.peak = Math.max(punchPulse.peak, punchPulse.ema);
+      const dropThresh = Math.max(CFG.punchPeakOff, punchPulse.peak * CFG.punchDropRatio);
+
+      if (punchPulse.ema <= dropThresh && (now - punchPulse.lastCountAt) >= CFG.punchMinIntervalMs) {
+        punchPulse.count += 1; punchPulse.lastCountAt = now; punchPulse.armed = false; punchPulse.peak = 0; punchPulse.armedAt = 0;
+        setPunchBadge('(drop)');
+        if (punchPulse.count >= CFG.punchTarget) triggerPickAndStop(`Bạn đã làm rất tốt, xin mời người tiếp theo !`);
+        return;
+      }
+
+      if ((now - punchPulse.armedAt) > CFG.punchMaxArmedMs && (now - punchPulse.lastCountAt) >= CFG.punchMinIntervalMs) {
+        punchPulse.count += 1; punchPulse.lastCountAt = now; punchPulse.armed = false; punchPulse.peak = 0; punchPulse.armedAt = 0;
+        setPunchBadge('(timeout)');
+        if (punchPulse.count >= CFG.punchTarget) triggerPickAndStop(`Bạn đã làm rất tốt, xin mời người tiếp theo!`);
+      }
+    }
+
+    // ====== onResults (NO ERROR, always updates READY) ======
+    function onResults(results) {
+      lastResultsAt = Date.now();
+
+      if (isPaused) return;
+
+      const Wv = el.video.videoWidth;
+      const Hv = el.video.videoHeight;
+      if (Wv && Hv) { el.canvas.width = Wv; el.canvas.height = Hv; }
+      octx.clearRect(0, 0, el.canvas.width, el.canvas.height);
+
+      const raw = results.multiHandLandmarks || [];
+      lastHandsCount = raw.length;
+
+      const mapped = CFG.roiEnabled ? raw.map(mapLandmarksToFull) : raw;
+      let lms = mapped.slice(0, 2);
+
+      if (lms.length) {
+        const centers = lms.map(palmCenter);
+        PROC.lastCenter = centers.reduce((a,c)=>({x:a.x + c.x/centers.length, y:a.y + c.y/centers.length}), {x:0,y:0});
+      }
+
+      if (lms.length) {
+        for (const lm of lms) {
+          drawConnectors(octx, lm, HAND_CONNECTIONS, { lineWidth: 2 });
+          drawLandmarks(octx, lm, { lineWidth: 1 });
+        }
+      }
+      drawRoiRectOnOverlay();
+
+      const now = Date.now();
+
+      if (lms.length === 0) {
+        setGesture('NO_HAND');
+        resetGestureState();
+        pointStableStreak = 0; pointReleaseStreak = 0; setPointBadge();
+        handleSwipeLost(now);
+        handleWaveLost(now);
+        pawHandleLost(now);
+        fistHandleLost(now);
+        punchHandleLost(now);
+        return;
+      }
+
+      const swipeState = updateFingerSwipe(lms);
+      updatePoint(lms, swipeState.active);
+      updatePaw(lms);
+      updateWave(lms);
+
+      const fistState = updateFistPound(lms);
+
+      if (lms.length === 1) {
+        const g1 = classifyGesture(lms[0]);
+        setGesture(`H1:${g1}`);
+        if (!fistState.engaged) updateStableSingle(g1);
+        punchHandleLost(now);
+        return;
+      }
+
+      lms = orderTwoHandsByX(lms);
+      const g1 = classifyGesture(lms[0]);
+      const g2 = classifyGesture(lms[1]);
+      setGesture(`H1:${g1} H2:${g2}`);
+
+      const pt1 = wristPoint(lms[0]);
+      const pt2 = wristPoint(lms[1]);
+      punchUpdate(now, pt1, pt2);
+    }
+
+    // ====== assignments list ======
+    function renderAssignmentsSafe(){
+      renderAssignments();
+    }
+
+    // ====== UI events ======
+    el.btnUpdate.addEventListener('click', () => {
+      updateListFromUI();
+    });
+
+    el.btnStart.addEventListener('click', async () => {
+      updateListFromUI();
+
+      primeSfx();
+      playMainVideo();
+
+      try {
+        await startCamera();
+      } catch (err) {
+        console.error(err);
+        setStatus('camera error (permission/https/localhost)');
+        el.btnStart.disabled = false;
+      }
+    });
+
+    el.btnCloseModal.addEventListener('click', () => closeModal());
+    el.btnSave.addEventListener('click', () => saveCurrentName({ resumeAfter: false }));
+    el.btnSaveAndResume.addEventListener('click', () => saveCurrentName({ resumeAfter: true }));
+
+    el.modalName.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveCurrentName({ resumeAfter: true });
+      }
+    });
+
+    el.modalBackdrop.addEventListener('click', (e) => {
+      if (e.target === el.modalBackdrop) closeModal();
+    });
+
+    el.btnClearAssignments.addEventListener('click', () => {
+      assignments = [];
+      renderAssignmentsSafe();
+    });
+
+    el.btnCopyAssignments.addEventListener('click', async () => {
+      const text = assignments.slice().reverse().join('\n');
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        setStatus('copied assignment list');
+      } catch {
+        alert('Không copy được (trình duyệt chặn clipboard).');
+      }
+    });
+
+    el.btnSaveAssignmentsTxt.addEventListener('click', () => {
+      exportAssignmentsToTxt();
+    });
+
+    // ====== Init ======
+    loadYouTubeApi();
+    startSnow();
+    initSfx();
+
+    updateListFromUI();
+    renderAssignmentsSafe();
+
+    refreshBadgesInit();
+  </script>
+</body>
+</html>
